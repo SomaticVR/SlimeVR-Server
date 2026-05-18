@@ -1,5 +1,28 @@
 package dev.slimevr.osc
 
+
+
+import dev.slimevr.NetworkProtocol
+import dev.slimevr.config.config
+import dev.slimevr.protocol.rpc.MAG_TIMEOUT
+
+import dev.slimevr.tracking.trackers.udp.UDPPacket30SetHaptics
+//import dev.slimevr.tracking.trackers.*
+import dev.slimevr.tracking.trackers.udp.UDPProtocolParser
+
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.NetworkInterface
+import java.net.SocketAddress
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.*
+
+
+import dev.slimevr.tracking.trackers.udp.TrackersUDPServer
+
+
 import com.illposed.osc.OSCBundle
 import com.illposed.osc.OSCMessage
 import com.illposed.osc.OSCMessageEvent
@@ -25,7 +48,7 @@ import io.github.axisangles.ktmath.Vector3
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.NetworkInterface
+//import java.net.NetworkInterface
 import kotlin.collections.iterator
 
 private const val OFFSET_SLERP_FACTOR = 0.5f // Guessed from eyeing VRChat
@@ -46,6 +69,12 @@ class VRCOSCHandler(
 	private val oscTrackersAddresses = arrayOf(
 		"/tracking/trackers/*/position",
 		"/tracking/trackers/*/rotation",
+
+		// ishotjr
+		"/tracking/trackers/*/haptics",
+
+		"/avatar/parameters/tracking/trackers/*/haptics",
+		"/avatar/parameters/ChestButton_Prox",
 	)
 	private var oscReceiver: OSCPortIn? = null
 	private var oscSender: OSCPortOut? = null
@@ -71,6 +100,24 @@ class VRCOSCHandler(
 	private var timeAtLastReceivedRotationOffset = System.currentTimeMillis()
 	private var fpsTimer: NanoTimer? = null
 	private var vrcOscQueryHandler: VRCOSCQueryHandler? = null
+
+
+
+
+
+	private val parser = UDPProtocolParser()
+
+	// 1500 is a common network MTU. 1472 is the maximum size of a UDP packet (1500 - 20 for IPv4 header - 8 for UDP header)
+	private val rcvBuffer = ByteArray(1500 - 20 - 8)
+	private val bb = ByteBuffer.wrap(rcvBuffer).order(ByteOrder.BIG_ENDIAN)
+
+	// Gets initialized in this.run()
+	private lateinit var socket: DatagramSocket
+
+
+
+
+
 
 	init {
 		refreshSettings(false)
@@ -321,9 +368,37 @@ class VRCOSCHandler(
 	}
 
 	private fun handleReceivedMessage(event: OSCMessageEvent) {
+
+		// show everything for now
+		LogManager.info("")
+		LogManager.info("")
+		LogManager.info("")
+		LogManager.info("[ishotjr] * * * handleReceivedMessage() event.message ${event.message.toString()} * * *")
+		LogManager.info("[ishotjr] address ${event.message.address} * * *")
+		LogManager.info("[ishotjr] arguments ${event.message.arguments.toString()} * * *")
+		LogManager.info("[ishotjr] info ${event.message.info.toString()} * * *")
+
+
+		// trimming avatar prefix as quick hack for now
+		var addressTrimmed = event.message.address.replace("/avatar/parameters", "")
+		LogManager.info("[ishotjr] addressTrimmed ${addressTrimmed} * * *")
+
+		// ChestButton_Prox override/hack
+		if (addressTrimmed.contains("ChestButton_Prox", true)) {
+				addressTrimmed = addressTrimmed.replace("ChestButton_Prox", "tracking/trackers/chest/haptics")
+		}
+
+		if (vrsystemTrackersAddresses.contains(addressTrimmed)) {
+
 		// TODO: Track the IP who sent this, we can list them as a send target and
 		//  resolve the VRChat IP/port without scanning OSCQuery
-		if (vrsystemTrackersAddresses.contains(event.message.address)) {
+		//////////if (vrsystemTrackersAddresses.contains(event.message.address)) {
+
+
+			// ishotjr
+			LogManager.info("[ishotjr] vrsystemTrackersAddresses.contains ${addressTrimmed} is TRUE")
+
+
 			// Receiving Head and Wrist pose data thanks to OSCQuery
 			// Create device if it doesn't exist
 			if (vrsystemTrackersDevice == null) {
@@ -334,7 +409,7 @@ class VRCOSCHandler(
 
 			// Look at xxx in "/tracking/vrsystem/xxx/pose" to know TrackerPosition
 			var name = "VRChat "
-			val trackerPosition = when (event.message.address.split('/')[3]) {
+			val trackerPosition = when (addressTrimmed.split('/')[3]) {
 				"head" -> {
 					name += "head"
 					TrackerPosition.HEAD
@@ -351,7 +426,7 @@ class VRCOSCHandler(
 				}
 
 				else -> {
-					LogManager.warning("[VRCOSCHandler] Received invalid body part in message \"${event.message.address}\"")
+					LogManager.warning("[VRCOSCHandler] Received invalid body part in message \"${addressTrimmed}\"")
 					return
 				}
 			}
@@ -401,6 +476,10 @@ class VRCOSCHandler(
 
 			tracker.dataTick()
 		} else {
+
+			// ishotjr
+			LogManager.info("[ishotjr] vrsystemTrackersAddresses.contains ${addressTrimmed} is FALSE")
+
 			// Receiving OSC Trackers data. This is not from VRChat.
 			if (oscTrackersDevice == null) {
 				// Instantiate OSC Trackers device
@@ -409,10 +488,13 @@ class VRCOSCHandler(
 			}
 
 			// Extract the xxx in "/tracking/trackers/xxx/..."
-			val splitAddress = event.message.address.split('/')
+			val splitAddress = addressTrimmed.split('/')
 			val trackerStringValue = splitAddress[3]
-			val dataType = event.message.address.split('/')[4]
+			val dataType = addressTrimmed.split('/')[4]
 			if (trackerStringValue == "head") {
+
+				LogManager.info("[ishotjr] trackerStringValue == head")
+
 				// Head data
 				if (dataType == "position") {
 					// Position offset
@@ -449,56 +531,168 @@ class VRCOSCHandler(
 					timeAtLastReceivedRotationOffset = System.currentTimeMillis()
 				}
 			} else {
-				// Trackers data (1-8)
-				val trackerId = trackerStringValue.toInt()
-				var tracker = oscTrackersDevice!!.trackers[trackerId]
 
-				if (tracker == null) {
-					tracker = Tracker(
-						device = oscTrackersDevice,
-						id = VRServer.getNextLocalTrackerId(),
-						name = "OSC Tracker #$trackerId",
-						displayName = "OSC Tracker #$trackerId",
-						trackerNum = trackerId,
-						trackerPosition = null,
-						hasRotation = true,
-						hasPosition = true,
-						userEditable = true,
-						isComputed = true,
-						allowReset = true,
-						usesTimeout = true,
-					)
-					oscTrackersDevice!!.trackers[trackerId] = tracker
-					server.registerTracker(tracker)
-				}
+				// ishotjr
+				LogManager.info("[ishotjr] trackerStringValue != head")
 
-				// Sets the tracker status to OK
-				tracker.status = TrackerStatus.OK
+				LogManager.info("[ishotjr] trackerStringValue: ${trackerStringValue}")
+				LogManager.info("[ishotjr] dataType: ${dataType}")
 
-				if (dataType == "position") {
-					// Update tracker position
-					tracker.position = receivingRotationOffset.sandwich(
-						Vector3(
-							event.message.arguments[0] as Float,
-							event.message.arguments[1] as Float,
-							-(event.message.arguments[2] as Float),
-						) -
-							receivingPositionOffset,
-					) +
-						postReceivingPositionOffset
+				// check if haptics
+				if (dataType == "haptics") {
+
+					LogManager.info("[VRCOSCHandler] [ishotjr] OSC received with address \"${addressTrimmed}\"")
+
+					LogManager.info("[ishotjr] devices:")
+					//getConnections
+					val s = server.deviceManager.devices.size
+					LogManager.info("[ishotjr] ${s}")
+
+					server.deviceManager.devices.forEach { device ->
+					//val device = server.deviceManager.devices[0]
+
+						LogManager.info("[ishotjr] ${device}")
+						// strip protocol prefix
+						var ip = device.toString().substring(6)
+						LogManager.info("[ishotjr] IP: ${ip}")
+
+						LogManager.info("[ishotjr] id: ${device.id}")
+						LogManager.info("[ishotjr] name: ${device.name}")
+						LogManager.info("[ishotjr] firmwareVersion: ${device.firmwareVersion}")
+						LogManager.info("[ishotjr] manufacturer: ${device.manufacturer}")
+						LogManager.info("[ishotjr] trackers: ${device.trackers.size}")
+
+						var tp = "";
+
+						//val t = device!!.trackers[device!!.trackers.size]
+						//device!!.trackers.forEach { t ->
+						if (device!!.trackers.size > 0) {
+							val t = device!!.trackers[0]
+
+							LogManager.info("[ishotjr] 		${t}")
+							LogManager.info("[ishotjr] 		id: ${t!!.id}")
+							LogManager.info("[ishotjr] 		name: ${t!!.name}")
+							LogManager.info("[ishotjr] 		customName: ${t!!.customName}")
+							LogManager.info("[ishotjr] 		signalStrength: ${t!!.signalStrength}")
+
+							tp = t!!.trackerPosition.toString()
+							LogManager.info("[ishotjr] 		trackerPosition: ${tp}")
+						}
+
+						//computedTrackers[i].trackerPosition!!.trackerRole!!
+
+						//device.trackers.all.forEach { tracker ->
+						//	LogManager.info("[ishotjr]		${tracker}")
+						//	LogManager.info("[ishotjr]		id: ${tracker.id}")
+						//	LogManager.info("[ishotjr]		name: ${tracker.name}")
+						//}
+
+						LogManager.info("[ishotjr] boardType: ${device.boardType}")
+						LogManager.info("[ishotjr] mcuType: ${device.mcuType}")
+						LogManager.info("[ishotjr] hardwareIdentifier: ${device.hardwareIdentifier}")
+
+						// trying to debug upgrade/prevent issue
+						//LogManager.info("[ishotjr] officialBoardType: ${device.officialBoardType}")
+
+
+						// TODO: smarter lookup vs. iterating through each
+
+						// only send if role matches path
+
+						// ignore case
+						if (tp.equals(trackerStringValue, true)) {
+							LogManager.info("[ishotjr] * * * ${trackerStringValue} matches ${tp}; SEND IT! * * *")
+
+								
+							var intensity = 0.0f
+
+							// TODO: add error checking?
+							intensity = event.message.arguments[0] as Float
+
+							val packet = UDPPacket30SetHaptics(intensity)
+
+							// TODO: do we even need bb? vs. more like:
+							//socket.send(DatagramPacket(message.toByteArray(), message.length, deviceIp, PORT))
+							//socket.send(DatagramPacket(packet.toByteArray(), packet.length, deviceIp, PORT))
+
+							bb.limit(bb.capacity())
+							bb.rewind()
+							parser.write(bb, null, packet)
+							//socket.send(DatagramPacket(rcvBuffer, bb.position(), device.address))
+							//socket.send(DatagramPacket(rcvBuffer, bb.position(), device.name))
+
+							try {
+								DatagramSocket().use { socket ->
+									socket.send(DatagramPacket(rcvBuffer, bb.position(), InetSocketAddress(ip, 6969)))
+									LogManager.info("[ishotjr] Sent real haptic packet to ${device.name}")
+								}
+							} catch (e: Exception) {
+								LogManager.info("[ishotjr] SOCKET PROBLEM")
+							}
+
+						}
+					}
+
+
+
 				} else {
-					// Update tracker rotation
-					val (w, x, y, z) = EulerAngles(
-						EulerOrder.YXZ,
-						event.message.arguments[0] as Float * FastMath.DEG_TO_RAD,
-						event.message.arguments[1] as Float * FastMath.DEG_TO_RAD,
-						event.message.arguments[2] as Float * FastMath.DEG_TO_RAD,
-					).toQuaternion()
-					val rot = Quaternion(w, -x, -y, z)
-					tracker.setRotation(receivingRotationOffset * rot * postReceivingOffset)
-				}
+					// otherwise, default behaviour
 
-				tracker.dataTick()
+
+
+
+						// Trackers data (1-8)
+					val trackerId = trackerStringValue.toInt()
+					var tracker = oscTrackersDevice!!.trackers[trackerId]
+
+					if (tracker == null) {
+						tracker = Tracker(
+							device = oscTrackersDevice,
+							id = VRServer.getNextLocalTrackerId(),
+							name = "OSC Tracker #$trackerId",
+							displayName = "OSC Tracker #$trackerId",
+							trackerNum = trackerId,
+							trackerPosition = null,
+							hasRotation = true,
+							hasPosition = true,
+							userEditable = true,
+							isComputed = true,
+							allowReset = true,
+							usesTimeout = true,
+						)
+						oscTrackersDevice!!.trackers[trackerId] = tracker
+						server.registerTracker(tracker)
+					}
+
+					// Sets the tracker status to OK
+					tracker.status = TrackerStatus.OK
+
+					if (dataType == "position") {
+						// Update tracker position
+						tracker.position = receivingRotationOffset.sandwich(
+							Vector3(
+								event.message.arguments[0] as Float,
+								event.message.arguments[1] as Float,
+								-(event.message.arguments[2] as Float),
+							) -
+								receivingPositionOffset,
+						) +
+							postReceivingPositionOffset
+					} else {
+						// Update tracker rotation
+						val (w, x, y, z) = EulerAngles(
+							EulerOrder.YXZ,
+							event.message.arguments[0] as Float * FastMath.DEG_TO_RAD,
+							event.message.arguments[1] as Float * FastMath.DEG_TO_RAD,
+							event.message.arguments[2] as Float * FastMath.DEG_TO_RAD,
+						).toQuaternion()
+						val rot = Quaternion(w, -x, -y, z)
+						tracker.setRotation(receivingRotationOffset * rot * postReceivingOffset)
+					}
+
+					tracker.dataTick()
+
+				}
 			}
 		}
 	}

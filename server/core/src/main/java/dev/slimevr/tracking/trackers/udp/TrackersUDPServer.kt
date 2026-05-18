@@ -65,6 +65,8 @@ class TrackersUDPServer(private val port: Int, name: String, private val tracker
 		val addr = handshakePacket.address
 		val socketAddr = handshakePacket.socketAddress
 
+		// ishotjr was here
+
 		// Check if it's a known device
 		VRServer.instance.configManager.vrConfig.let { vrConfig ->
 			if (vrConfig.isKnownDevice(handshake.macString)) return@let
@@ -192,6 +194,37 @@ class TrackersUDPServer(private val port: Int, name: String, private val tracker
 		bb.rewind()
 		parser.writeHandshakeResponse(bb, connection)
 		socket.send(DatagramPacket(rcvBuffer, bb.position(), connection.address))
+
+
+		/* * * * DISABLED WHILE WORKING ON OSC POC * * *
+
+		// send haptic packet just to see if we can
+		LogManager.info("[ishotjr] Send real haptic packet to ${connection.address}")
+
+		// TODO: set sensorId, intensity properly
+		val packet = UDPPacket30SetHaptics(1.0f)
+		//val packet = UDPPacket30SetHaptics(0, 1.0f) //0.8f)
+		//val packet = UDPPacket30SetHaptics(0.8f)
+
+		//LogManager.info("[ishotjr] packet.sensorId: ${packet.sensorId} [UNUSED]")
+		LogManager.info("[ishotjr] packet.intensity: ${packet.intensity}")
+
+		bb.limit(bb.capacity())
+		bb.rewind()
+		parser.write(bb, null, packet)
+		// TODO: device.address ?
+		//socket.send(DatagramPacket(rcvBuffer, bb.position(), device.address))
+		socket.send(DatagramPacket(rcvBuffer, bb.position(), connection.address))
+
+		//bb.limit(bb.capacity())
+		//bb.rewind()
+		// where does conn come from?
+		//parser.write(bb, conn, UDPPacket1Heartbeat)
+		//socket.send(DatagramPacket(rcvBuffer, bb.position(), handshakePacket.address))
+
+		LogManager.info("[ishotjr] Sent real haptic packet to ${connection.address}")
+		*/
+
 	}
 
 	private val mainScope = CoroutineScope(SupervisorJob())
@@ -406,7 +439,7 @@ class TrackersUDPServer(private val port: Int, name: String, private val tracker
 	private fun processPacket(received: DatagramPacket, packet: UDPPacket, connection: UDPDevice?) {
 		val tracker: Tracker?
 		when (packet) {
-			is UDPPacket0Heartbeat, is UDPPacket1Heartbeat, is UDPPacket25SetConfigFlag -> {}
+			is UDPPacket0Heartbeat, is UDPPacket1Heartbeat, is UDPPacket25SetConfigFlag, is UDPPacket30SetHaptics -> {}
 
 			is UDPPacket3Handshake -> setUpNewConnection(received, packet)
 

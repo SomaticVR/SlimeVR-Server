@@ -425,6 +425,40 @@ data class UDPPacket200ProtocolChange(
 	}
 }
 
+// ishotjr
+data class UDPPacket30SetHaptics(
+	var intensity: Float = 0.0f,
+) : UDPPacket(30) {
+	override fun writeData(buf: ByteBuffer) {
+		buf.putFloat(intensity)
+	}
+}
+
+/*
+data class UDPPacket30SetHaptics(
+	var intensity: Float = 1.0f,
+) : UDPPacket(30) {
+	override fun writeData(buf: ByteBuffer) {
+		buf.putFloat(intensity)
+		//buf.put(0x3f.toByte())
+		//buf.put(0x80.toByte())
+	}
+}
+*/
+
+/*
+data class UDPPacket30SetHaptics(
+	/ * override var sensorId: Int = 255,* /
+	var intensity: Float = 1.0f, / *0.0f,* /
+) : UDPPacket(30),
+	//SensorSpecificPacket {
+	override fun writeData(buf: ByteBuffer) {
+		//buf.put(sensorId.toByte())
+		buf.putFloat(intensity)
+	//}
+}
+*/
+
 class UDPUtils {
 	companion object {
 		fun getSafeBufferQuaternion(byteBuffer: ByteBuffer): Quaternion {
