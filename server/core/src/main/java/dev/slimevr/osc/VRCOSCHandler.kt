@@ -383,10 +383,27 @@ class VRCOSCHandler(
 		var addressTrimmed = event.message.address.replace("/avatar/parameters", "")
 		LogManager.info("[ishotjr] addressTrimmed ${addressTrimmed} * * *")
 
+
+
 		// ChestButton_Prox override/hack
 		if (addressTrimmed.contains("ChestButton_Prox", true)) {
 				addressTrimmed = addressTrimmed.replace("ChestButton_Prox", "tracking/trackers/chest/haptics")
 		}
+
+		// TODO: regex vs. stupid brute-force
+		// +ideally allow both vs. clobbering "wrong" name
+
+		// ankle override/hacks
+		if (addressTrimmed.contains("ankle/", true)) {
+				addressTrimmed = addressTrimmed.replace("ankle/", "lower_leg/")
+		}
+
+		// thigh override/hacks
+		if (addressTrimmed.contains("thigh/", true)) {
+				addressTrimmed = addressTrimmed.replace("thigh/", "upper_leg/")
+		}
+
+
 
 		if (vrsystemTrackersAddresses.contains(addressTrimmed)) {
 
