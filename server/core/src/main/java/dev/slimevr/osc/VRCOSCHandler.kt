@@ -102,6 +102,8 @@ class VRCOSCHandler(
 	private var vrcOscQueryHandler: VRCOSCQueryHandler? = null
 
 
+	private var lastOSCTracker = ""
+	private var lastOSCArgument = 0.0f
 
 
 
@@ -370,9 +372,12 @@ class VRCOSCHandler(
 	private fun handleReceivedMessage(event: OSCMessageEvent) {
 
 		// show everything for now
-		LogManager.info("")
-		LogManager.info("")
-		LogManager.info("")
+		//LogManager.info("")
+		//LogManager.info("")
+		//LogManager.info("")
+		LogManager.info("[ishotjr] lastOSCTracker ${lastOSCTracker} * * *")
+		LogManager.info("[ishotjr] lastOSCArgument ${lastOSCArgument} * * *")
+
 		LogManager.info("[ishotjr] * * * handleReceivedMessage() event.message ${event.message.toString()} * * *")
 		LogManager.info("[ishotjr] address ${event.message.address} * * *")
 		LogManager.info("[ishotjr] arguments ${event.message.arguments.toString()} * * *")
@@ -550,7 +555,7 @@ class VRCOSCHandler(
 			} else {
 
 				// ishotjr
-				LogManager.info("[ishotjr] trackerStringValue != head")
+				//LogManager.info("[ishotjr] trackerStringValue != head")
 
 				LogManager.info("[ishotjr] trackerStringValue: ${trackerStringValue}")
 				LogManager.info("[ishotjr] dataType: ${dataType}")
@@ -560,24 +565,24 @@ class VRCOSCHandler(
 
 					LogManager.info("[VRCOSCHandler] [ishotjr] OSC received with address \"${addressTrimmed}\"")
 
-					LogManager.info("[ishotjr] devices:")
+					//LogManager.info("[ishotjr] devices:")
 					//getConnections
 					val s = server.deviceManager.devices.size
-					LogManager.info("[ishotjr] ${s}")
+					//LogManager.info("[ishotjr] ${s}")
 
 					server.deviceManager.devices.forEach { device ->
 					//val device = server.deviceManager.devices[0]
 
-						LogManager.info("[ishotjr] ${device}")
+						//LogManager.info("[ishotjr] ${device}")
 						// strip protocol prefix
 						var ip = device.toString().substring(6)
-						LogManager.info("[ishotjr] IP: ${ip}")
+						//LogManager.info("[ishotjr] IP: ${ip}")
 
-						LogManager.info("[ishotjr] id: ${device.id}")
-						LogManager.info("[ishotjr] name: ${device.name}")
-						LogManager.info("[ishotjr] firmwareVersion: ${device.firmwareVersion}")
-						LogManager.info("[ishotjr] manufacturer: ${device.manufacturer}")
-						LogManager.info("[ishotjr] trackers: ${device.trackers.size}")
+						//LogManager.info("[ishotjr] id: ${device.id}")
+						//LogManager.info("[ishotjr] name: ${device.name}")
+						//LogManager.info("[ishotjr] firmwareVersion: ${device.firmwareVersion}")
+						//LogManager.info("[ishotjr] manufacturer: ${device.manufacturer}")
+						//LogManager.info("[ishotjr] trackers: ${device.trackers.size}")
 
 						var tp = "";
 
@@ -586,14 +591,14 @@ class VRCOSCHandler(
 						if (device!!.trackers.size > 0) {
 							val t = device!!.trackers[0]
 
-							LogManager.info("[ishotjr] 		${t}")
-							LogManager.info("[ishotjr] 		id: ${t!!.id}")
-							LogManager.info("[ishotjr] 		name: ${t!!.name}")
-							LogManager.info("[ishotjr] 		customName: ${t!!.customName}")
-							LogManager.info("[ishotjr] 		signalStrength: ${t!!.signalStrength}")
+							//LogManager.info("[ishotjr] 		${t}")
+							//LogManager.info("[ishotjr] 		id: ${t!!.id}")
+							//LogManager.info("[ishotjr] 		name: ${t!!.name}")
+							//LogManager.info("[ishotjr] 		customName: ${t!!.customName}")
+							//LogManager.info("[ishotjr] 		signalStrength: ${t!!.signalStrength}")
 
 							tp = t!!.trackerPosition.toString()
-							LogManager.info("[ishotjr] 		trackerPosition: ${tp}")
+							//LogManager.info("[ishotjr] 		trackerPosition: ${tp}")
 						}
 
 						//computedTrackers[i].trackerPosition!!.trackerRole!!
@@ -604,9 +609,9 @@ class VRCOSCHandler(
 						//	LogManager.info("[ishotjr]		name: ${tracker.name}")
 						//}
 
-						LogManager.info("[ishotjr] boardType: ${device.boardType}")
-						LogManager.info("[ishotjr] mcuType: ${device.mcuType}")
-						LogManager.info("[ishotjr] hardwareIdentifier: ${device.hardwareIdentifier}")
+						//LogManager.info("[ishotjr] boardType: ${device.boardType}")
+						//LogManager.info("[ishotjr] mcuType: ${device.mcuType}")
+						//LogManager.info("[ishotjr] hardwareIdentifier: ${device.hardwareIdentifier}")
 
 						// trying to debug upgrade/prevent issue
 						//LogManager.info("[ishotjr] officialBoardType: ${device.officialBoardType}")
@@ -626,26 +631,45 @@ class VRCOSCHandler(
 							// TODO: add error checking?
 							intensity = event.message.arguments[0] as Float
 
-							val packet = UDPPacket30SetHaptics(intensity)
+							// only bother if something changed
+							// TODO: potentially move comparisons up to save some processing
+							if ((lastOSCArgument != intensity) || !lastOSCTracker.equals(trackerStringValue, true)) {
+								
+								LogManager.info("[ishotjr] new tracker / intensity; keep going! * * *")
 
-							// TODO: do we even need bb? vs. more like:
-							//socket.send(DatagramPacket(message.toByteArray(), message.length, deviceIp, PORT))
-							//socket.send(DatagramPacket(packet.toByteArray(), packet.length, deviceIp, PORT))
+								lastOSCTracker = trackerStringValue
+								lastOSCArgument = intensity
 
-							bb.limit(bb.capacity())
-							bb.rewind()
-							parser.write(bb, null, packet)
-							//socket.send(DatagramPacket(rcvBuffer, bb.position(), device.address))
-							//socket.send(DatagramPacket(rcvBuffer, bb.position(), device.name))
+								LogManager.info("[ishotjr] lastOSCTracker set to ${lastOSCTracker} * * *")
+								LogManager.info("[ishotjr] lastOSCArgument set to ${lastOSCArgument} * * *")
 
-							try {
-								DatagramSocket().use { socket ->
-									socket.send(DatagramPacket(rcvBuffer, bb.position(), InetSocketAddress(ip, 6969)))
-									LogManager.info("[ishotjr] Sent real haptic packet to ${device.name}")
+
+								val packet = UDPPacket30SetHaptics(intensity)
+
+								// TODO: do we even need bb? vs. more like:
+								//socket.send(DatagramPacket(message.toByteArray(), message.length, deviceIp, PORT))
+								//socket.send(DatagramPacket(packet.toByteArray(), packet.length, deviceIp, PORT))
+
+								bb.limit(bb.capacity())
+								bb.rewind()
+								parser.write(bb, null, packet)
+								//socket.send(DatagramPacket(rcvBuffer, bb.position(), device.address))
+								//socket.send(DatagramPacket(rcvBuffer, bb.position(), device.name))
+
+								try {
+									DatagramSocket().use { socket ->
+										socket.send(DatagramPacket(rcvBuffer, bb.position(), InetSocketAddress(ip, 6969)))
+										LogManager.info("[ishotjr] Sent real haptic packet to ${device.name}")
+									}
+								} catch (e: Exception) {
+									LogManager.info("[ishotjr] SOCKET PROBLEM")
 								}
-							} catch (e: Exception) {
-								LogManager.info("[ishotjr] SOCKET PROBLEM")
-							}
+
+							} else {
+
+								LogManager.info("[ishotjr] same tracker / intensity; skip! * * *")
+
+							}								
 
 						}
 					}
