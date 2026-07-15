@@ -51,6 +51,8 @@ import java.net.InetSocketAddress
 //import java.net.NetworkInterface
 import kotlin.collections.iterator
 
+import kotlin.math.round
+
 private const val OFFSET_SLERP_FACTOR = 0.5f // Guessed from eyeing VRChat
 
 /**
@@ -630,6 +632,12 @@ class VRCOSCHandler(
 
 							// TODO: add error checking?
 							intensity = event.message.arguments[0] as Float
+							LogManager.info("[ishotjr] actual intensity: ${intensity}")
+
+							// by rounding intensity to a single decimal place, we're hoping for a 
+							// quick and dirty fix to reduce duplicates/spam
+							intensity = round(intensity * 10) / 10
+							LogManager.info("[ishotjr] intensity after rounding: ${intensity}")
 
 							// only bother if something changed
 							// TODO: potentially move comparisons up to save some processing
