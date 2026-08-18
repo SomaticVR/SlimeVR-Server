@@ -77,6 +77,10 @@ class VRCOSCHandler(
 
 		"/avatar/parameters/tracking/trackers/*/haptics",
 		"/avatar/parameters/ChestButton_Prox",
+
+		// bHaptics hack
+		"/avatar/parameters/bOSC/v2/*/*/self",
+		"/avatar/parameters/bOSC",
 	)
 	private var oscReceiver: OSCPortIn? = null
 	private var oscSender: OSCPortOut? = null
@@ -381,6 +385,7 @@ class VRCOSCHandler(
 		LogManager.info("[ishotjr] lastOSCArgument ${lastOSCArgument} * * *")
 
 		LogManager.info("[ishotjr] * * * handleReceivedMessage() event.message ${event.message.toString()} * * *")
+		LogManager.info("[ishotjr] time ${event.time} * * *")
 		LogManager.info("[ishotjr] address ${event.message.address} * * *")
 		LogManager.info("[ishotjr] arguments ${event.message.arguments.toString()} * * *")
 		LogManager.info("[ishotjr] info ${event.message.info.toString()} * * *")
@@ -392,9 +397,33 @@ class VRCOSCHandler(
 
 
 
+		// bHaptics override/hack
+		// (redirect everything to `chest` for now)
+		//if (addressTrimmed.contains("bOSC", true)) {
+
+		// ignore hands/forearms
+		// TODO: toes?
+		if (addressTrimmed.contains("bOSC/v2/HandL", true) ||
+			addressTrimmed.contains("bOSC/v2/HandR", true) ||
+			addressTrimmed.contains("bOSC/v2/ForearmL", true) ||
+			addressTrimmed.contains("bOSC/v2/ForearmR", true) ||
+			addressTrimmed.contains("bOSC/v2/Head", true)) {
+			return
+		}
+
+		if (addressTrimmed.contains("bOSC/v2/VestFront", true)) {
+				//addressTrimmed = "tracking/trackers/chest/haptics"
+				//addressTrimmed = addressTrimmed.replace("bOSC", "tracking/trackers/chest/haptics")
+				addressTrimmed = addressTrimmed.replace("bOSC/v2/VestFront", "tracking/trackers/chest/haptics")
+				LogManager.info("[ishotjr] modified addressTrimmed ${addressTrimmed} * * *")
+		}
+
+
+
 		// ChestButton_Prox override/hack
 		if (addressTrimmed.contains("ChestButton_Prox", true)) {
 				addressTrimmed = addressTrimmed.replace("ChestButton_Prox", "tracking/trackers/chest/haptics")
+				LogManager.info("[ishotjr] modified addressTrimmed ${addressTrimmed} * * *")
 		}
 
 		// TODO: regex vs. stupid brute-force
@@ -408,6 +437,7 @@ class VRCOSCHandler(
 		// thigh override/hacks
 		if (addressTrimmed.contains("thigh/", true)) {
 				addressTrimmed = addressTrimmed.replace("thigh/", "upper_leg/")
+				LogManager.info("[ishotjr] modified addressTrimmed ${addressTrimmed} * * *")
 		}
 
 
